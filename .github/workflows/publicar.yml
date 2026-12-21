@@ -26,6 +26,13 @@ jobs:
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
           version: 1.7.32
+      - name: Descargar librerias (version fija y verificada)
+        run: |
+          mkdir -p vendor
+          curl -fsSL https://cdn.jsdelivr.net/npm/vue@3.5.48/dist/vue.global.prod.js -o vendor/vue.global.prod.js
+          curl -fsSL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js -o vendor/supabase.js
+          test "$(openssl dgst -sha384 -binary vendor/vue.global.prod.js | openssl base64 -A)" = "MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy"
+          test "$(openssl dgst -sha384 -binary vendor/supabase.js | openssl base64 -A)" = "8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
       - name: Convertir con Quarto
         run: quarto render
       - uses: actions/configure-pages@v6
