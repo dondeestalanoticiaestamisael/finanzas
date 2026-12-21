@@ -1,6 +1,19 @@
-<!-- Librerias con version fija y verificacion de integridad -->
-<script src="https://cdn.jsdelivr.net/npm/vue@3.5.48/dist/vue.global.prod.js" integrity="sha384-MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<!-- Librerias con version fija, servidas desde la misma pagina (las descarga el flujo de publicacion) y con verificacion de integridad -->
+<script src="vendor/vue.global.prod.js" integrity="sha384-MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy"></script>
+<script src="vendor/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"></script>
+<script>
+  // Si algo falla al arrancar, se muestra un aviso claro en vez de la plantilla sin procesar.
+  window.__errores = [];
+  window.addEventListener('error', function (e) { window.__errores.push(e.message || (e.target && e.target.src) || 'error'); }, true);
+  setTimeout(function () {
+    if (window.__montada) return;
+    var a = document.getElementById('arranque');
+    if (!a) return;
+    a.innerHTML = '<p>No se pudo abrir la página. Revisa la conexión y vuelve a cargarla.</p>' +
+      '<button type="button" onclick="location.reload()">Volver a cargar</button>' +
+      (window.__errores.length ? '<p class="detalle">Detalle: ' + String(window.__errores[0]).replace(/[<>&]/g, '') + '</p>' : '');
+  }, 10000);
+</script>
 <script src="app/asistente.js"></script>
 <script src="app/datos.js"></script>
 <script src="app/app.js"></script>
