@@ -8,6 +8,7 @@ project:
     - index.qmd
   resources:
     - app/
+    - vendor/
     - iconos/
     - manifest.webmanifest
     - sw.js

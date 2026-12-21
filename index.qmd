@@ -12,7 +12,8 @@ format:
 ---
 
 ```{=html}
-<main id="app">
+<div id="arranque" class="cargando" role="status" aria-live="polite"><span class="girar" aria-hidden="true"></span> Abriendo...</div>
+<main id="app" v-cloak>
   <!-- Mientras revisa la sesion y carga los datos -->
   <div v-if="fase === 'cargando'" class="cargando" role="status" aria-live="polite">
     <span class="girar" aria-hidden="true"></span> Cargando sus finanzas...
@@ -53,6 +54,8 @@ format:
       <div class="acciones" style="align-items:center">
         <label class="check ojo"><input type="checkbox" id="ocultar" v-model="ocultar"> Ocultar montos</label>
         <a class="ir-ajustes" href="#ajustes" :aria-current="vista === 'ajustes' ? 'page' : null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg>Ajustes</a>
+        <!-- Cerrar sesion siempre a la vista, en PC y celular -->
+        <button type="button" class="btn-salir" @click="salir" aria-label="Cerrar sesión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>Salir</button>
       </div>
       <p class="aviso nube" :class="nube" role="status">
         <span v-if="nube === 'ok'">Guardado en la nube</span>

@@ -4,8 +4,8 @@
  * Siempre intenta primero la red (asi cada cambio publicado llega de inmediato);
  * los datos de Supabase NUNCA se guardan aqui.
  */
-const CACHE = 'finanzas-v1';
-const PROPIOS = ['./', 'index.html', 'app/estilos.css', 'app/asistente.js', 'app/datos.js', 'app/app.js', 'manifest.webmanifest'];
+const CACHE = 'finanzas-v2';
+const PROPIOS = ['./', 'index.html', 'app/estilos.css', 'app/asistente.js', 'app/datos.js', 'app/app.js', 'vendor/vue.global.prod.js', 'vendor/supabase.js', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PROPIOS)).then(() => self.skipWaiting()));
