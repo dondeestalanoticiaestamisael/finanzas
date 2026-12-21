@@ -1,0 +1,16 @@
+# Proyecto Quarto de Finanzas de Misael.
+# Una sola pagina (index.qmd) con la app; Quarto la convierte en _site/
+# y GitHub Actions la publica en GitHub Pages.
+project:
+  type: default
+  output-dir: _site
+  render:
+    - index.qmd
+  resources:
+    - app/
+    - iconos/
+    - manifest.webmanifest
+    - sw.js
+    - .nojekyll
+
+lang: es

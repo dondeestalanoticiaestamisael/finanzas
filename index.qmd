@@ -1,0 +1,547 @@
+---
+pagetitle: "Finanzas de Misael"
+format:
+  html:
+    minimal: true
+    page-layout: custom
+    anchor-sections: false
+    html-table-processing: none
+    include-in-header: _includes/cabeza.html
+    include-after-body: _includes/scripts.html
+    embed-resources: false
+---
+
+```{=html}
+<main id="app">
+  <!-- Mientras revisa la sesion y carga los datos -->
+  <div v-if="fase === 'cargando'" class="cargando" role="status" aria-live="polite">
+    <span class="girar" aria-hidden="true"></span> Cargando sus finanzas...
+  </div>
+
+  <!-- Inicio de sesion -->
+  <section v-else-if="fase === 'entrar'" class="acceso panel" aria-labelledby="t-acceso">
+    <h1 id="t-acceso">Finanzas de Misael</h1>
+    <p class="aviso" style="margin:4px 0 16px">Entra con tu correo y tu contraseña.</p>
+    <form class="form" novalidate @submit.prevent="entrar">
+      <div class="campo ancho">
+        <label for="a-correo">Correo</label>
+        <input id="a-correo" type="email" v-model="acceso.correo" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="campo ancho">
+        <label for="a-clave">Contraseña</label>
+        <div class="fila">
+          <input id="a-clave" :type="acceso.ver ? 'text' : 'password'" v-model="acceso.contrasena" autocomplete="current-password">
+          <button type="button" @click="acceso.ver = !acceso.ver" :aria-pressed="acceso.ver" :aria-label="acceso.ver ? 'Ocultar contraseña' : 'Mostrar contraseña'">{{ acceso.ver ? 'Ocultar' : 'Ver' }}</button>
+        </div>
+      </div>
+      <p class="aviso ancho neg" v-if="acceso.error" role="alert">{{ acceso.error }}</p>
+      <div class="acciones ancho">
+        <button class="pri" type="submit" :disabled="acceso.enviando">{{ acceso.enviando ? 'Entrando...' : 'Entrar' }}</button>
+      </div>
+      <p class="aviso ancho">¿Olvidaste la contraseña? Pídele a quien administra la página que la cambie.</p>
+    </form>
+  </section>
+
+  <template v-else>
+  <button type="button" class="saltar" @click="enfocarVista">Saltar al contenido</button>
+  <header class="top">
+    <div>
+      <h1>Finanzas de Misael</h1>
+      <div class="hoy">Hoy es {{ hoyLargo }}</div>
+    </div>
+    <div>
+      <div class="acciones" style="align-items:center">
+        <label class="check ojo"><input type="checkbox" id="ocultar" v-model="ocultar"> Ocultar montos</label>
+        <a class="ir-ajustes" href="#ajustes" :aria-current="vista === 'ajustes' ? 'page' : null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg>Ajustes</a>
+      </div>
+      <p class="aviso nube" :class="nube" role="status">
+        <span v-if="nube === 'ok'">Guardado en la nube</span>
+        <span v-else-if="nube === 'guardando'">Guardando...</span>
+        <span v-else>{{ errorNube }}</span>
+      </p>
+    </div>
+  </header>
+
+  <nav class="secciones" aria-label="Secciones">
+    <a v-for="s in secciones" :key="s.id" :href="'#' + s.id" :class="'sec-' + s.id" :aria-current="vista === s.id ? 'page' : null"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="s.icono"/></svg><span>{{ s.nombre }}</span></a>
+  </nav>
+
+  <!-- ================= INICIO ================= -->
+  <div v-show="vista === 'inicio'" data-vista="inicio">
+    <section class="fichas" aria-label="Estado actual">
+      <div class="ficha te"><small>Tiene ahora</small><b :class="{neg: tablero.saldo < 0}">{{ plata(tablero.saldo) }}</b><span>en {{ cuentas.length }} cuentas</span></div>
+      <div class="ficha az"><small>Le falta por cobrar</small><b>{{ plata(tablero.porCobrar) }}</b><span>{{ tablero.nCobrar }} por recibir</span></div>
+      <div class="ficha am"><small>Pagos por hacer</small><b>{{ plata(tablero.porPagar) }}</b><span>{{ tablero.nPagar }} pendientes</span></div>
+      <div class="ficha ro"><small>Pagos vencidos</small><b>{{ plata(tablero.vencidos) }}</b><span>{{ tablero.nVencidos ? tablero.nVencidos + ' sin pagar' : 'Al día' }}</span></div>
+      <div class="ficha na"><small>Cobros atrasados</small><b>{{ plata(tablero.atrasados) }}</b><span>{{ tablero.nAtrasados ? tablero.nAtrasados + ' sin recibir' : 'Al día' }}</span></div>
+      <div class="ficha"><small>Gastado este mes</small><b>{{ plata(tablero.gastadoMes) }}</b><span>{{ nombreMesHoy }}</span></div>
+    </section>
+
+    <section class="recordar" v-if="recordatorios.length" aria-label="Recordatorios">
+      <b>Recordatorio</b>
+      <span v-for="m in recordatorios" :key="m.id">{{ cuandoFalta(m.fecha) }}: {{ m.tipo === 'Ingreso' ? 'te pagan' : 'pagas' }} {{ m.concepto }} ({{ plata(m.monto) }})</span>
+    </section>
+
+    <div class="primera">
+      <section class="panel" aria-labelledby="t-asis">
+        <h2 id="t-asis">Asistente</h2>
+        <div class="chat" ref="chat" aria-live="polite">
+          <div v-for="(m,i) in chat" :key="i" class="msg" :class="m.de">{{ m.texto }}</div>
+        </div>
+
+        <!-- Tarjeta editable con lo que entendio el asistente -->
+        <div v-if="borrador" class="borrador" aria-label="Lo que entendí">
+          <div class="tipo ancho" role="group" aria-label="Tipo">
+            <button type="button" :aria-pressed="borrador.tipo === 'Ingreso'" @click="cambiarTipoBorrador('Ingreso')">Ingreso</button>
+            <button type="button" :aria-pressed="borrador.tipo === 'Gasto'" @click="cambiarTipoBorrador('Gasto')">Gasto</button>
+          </div>
+          <label class="ancho">Concepto<input id="b-concepto" v-model="borrador.concepto"></label>
+          <div class="campo">
+            <label for="b-monto">Monto <span class="req" aria-hidden="true">*</span></label>
+            <input id="b-monto" v-model="borrador.monto" inputmode="decimal" placeholder="Falta el monto" aria-describedby="b-monto-ayuda" :aria-invalid="!!errorBorrador && !montoBorrador">
+            <small id="b-monto-ayuda" class="ayuda">{{ montoBorrador ? 'Queda como ' + montoBorrador : 'Ej.: 2.000.000 o 2 millones' }}</small>
+          </div>
+          <label>Fecha<input id="b-fecha" type="date" v-model="borrador.fecha"></label>
+          <label>Categoría
+            <select id="b-cat" v-model="borrador.categoria" :disabled="!borrador.tipo">
+              <option v-for="c in (categorias[borrador.tipo] || [])" :key="c">{{ c }}</option>
+            </select>
+          </label>
+          <label>Estado
+            <select id="b-estado" v-model="borrador.estado">
+              <option value="Pendiente">{{ borrador.tipo === 'Gasto' ? 'Por pagar' : 'Por recibir' }}</option>
+              <option value="Hecho">{{ borrador.tipo === 'Gasto' ? 'Ya pagado' : 'Ya recibido' }}</option>
+            </select>
+          </label>
+          <label>Cuenta
+            <select id="b-cuenta" v-model="borrador.cuenta"><option v-for="c in cuentas" :key="c.id" :value="c.id">{{ c.nombre }}</option></select>
+          </label>
+          <label v-if="borrador.tipo !== 'Gasto'">Cliente
+            <input id="b-cliente" v-model="borrador.cliente" list="lista-clientes" placeholder="Quién paga">
+          </label>
+          <label class="check ancho" v-if="borrador.estado === 'Pendiente'"><input type="checkbox" id="b-recordar" v-model="borrador.recordar"> Recordarme el día antes</label>
+          <div class="acciones ancho">
+            <button class="pri" @click="guardarBorrador">Guardar</button>
+            <button @click="borrador = null; esperando = null">Descartar</button>
+          </div>
+          <p class="aviso ancho neg" v-if="errorBorrador" role="alert">{{ errorBorrador }}</p>
+        </div>
+
+        <form class="fila" @submit.prevent="enviar" style="margin-top:10px">
+          <label><span class="oculto">Escribe al asistente</span>
+            <input id="asis-texto" v-model="texto" autocomplete="off" placeholder="Escribe o pregunta algo">
+          </label>
+          <button class="pri" type="submit">Enviar</button>
+        </form>
+        <div class="ejemplos">
+          <button v-for="e in ejemplos" :key="e" @click="texto = e; enviar()">{{ e }}</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="t-prox">
+        <h2 id="t-prox">Próximos pagos y cobros</h2>
+        <ul class="lista">
+          <li v-for="m in proximos" :key="m.id">
+            <input type="checkbox" :checked="m.estado === 'Hecho'" @change="alternar(m)"
+              :aria-label="(m.tipo === 'Ingreso' ? 'Marcar recibido: ' : 'Marcar pagado: ') + m.concepto">
+            <div class="que"><b>{{ m.concepto }}</b><small>{{ cuandoFalta(m.fecha) }} <span class="chip estado" :class="claseChip(m)">{{ textoEstado(m) }}</span></small></div>
+            <span class="valor" :class="{neg: m.tipo === 'Gasto'}">{{ (m.tipo === 'Ingreso' ? '+' : '-') + plata(m.monto) }}</span>
+          </li>
+        </ul>
+        <p v-if="!proximos.length" class="vacio">No hay nada pendiente. <button class="peq" @click="nuevoEnDia(hoyISO)">Registrar un pago o cobro</button></p>
+        <a class="enlace" href="#calendario">Ver el calendario</a>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= CALENDARIO ================= -->
+  <div v-show="vista === 'calendario'" data-vista="calendario">
+    <div class="primera">
+      <section class="panel" aria-labelledby="t-cal">
+        <div class="mesnav">
+          <button @click="moverMes(-1)" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <h2 id="t-cal">{{ nombreMes }}</h2>
+          <button @click="moverMes(1)" aria-label="Mes siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="semana" aria-hidden="true"><div v-for="d in ['L','M','X','J','V','S','D']" :key="d">{{ d }}</div></div>
+        <div class="grilla">
+          <button v-for="c in celdas" :key="c.clave" class="dia"
+            :class="{fuera: !c.dia, hoyd: c.iso === hoyISO, sel: c.iso === diaSel}"
+            :tabindex="c.dia ? 0 : -1" :aria-hidden="!c.dia"
+            :aria-label="c.dia ? etiquetaDia(c) : ''"
+            @click="c.dia && elegirDia(c.iso)">
+            <span class="n">{{ c.dia }}</span>
+            <span v-for="m in c.movs.slice(0,3)" :key="m.id" class="chip" :class="claseChip(m)">{{ (m.tipo === 'Ingreso' ? '+' : '-') + corta(m.monto) }}</span>
+            <span v-if="c.movs.length > 3" class="chip gas-h mas">+{{ c.movs.length - 3 }}</span>
+          </button>
+        </div>
+        <div class="claves" aria-hidden="true">
+          <span><i class="chip ing-p"></i>Por recibir</span>
+          <span><i class="chip ing-h"></i>Recibido</span>
+          <span><i class="chip gas-p"></i>Por pagar</span>
+          <span><i class="chip gas-h"></i>Pagado</span>
+          <span><i class="chip venc">!</i>Pago vencido</span>
+          <span><i class="chip atr">!</i>Cobro atrasado</span>
+        </div>
+        <p class="aviso">Relleno: pendiente. Solo borde: ya hecho. Con rayas o signo "!": se pasó la fecha.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="t-dia">
+        <h2 id="t-dia">{{ diaSel ? mayus(fechaLarga(diaSel)) : 'Resumen del mes' }}</h2>
+        <template v-if="!diaSel">
+          <div class="mini">
+            <div><small>Recibido</small><b>{{ plata(resumen.recibido) }}</b></div>
+            <div><small>Pagado</small><b>{{ plata(resumen.pagado) }}</b></div>
+            <div><small>Por recibir</small><b>{{ plata(resumen.porRecibir) }}</b></div>
+            <div><small>Por pagar</small><b>{{ plata(resumen.porPagar) }}</b></div>
+          </div>
+          <p class="aviso">Toca un día para ver sus movimientos.</p>
+        </template>
+        <template v-else>
+          <ul class="lista">
+            <li v-for="m in listaVisible" :key="m.id">
+              <input type="checkbox" :checked="m.estado === 'Hecho'" @change="alternar(m)"
+                :aria-label="(m.tipo === 'Ingreso' ? 'Marcar recibido: ' : 'Marcar pagado: ') + m.concepto">
+              <div class="que"><b>{{ m.concepto }}</b><small>{{ m.categoria }} <span class="chip estado" :class="claseChip(m)">{{ textoEstado(m) }}</span></small></div>
+              <span class="valor" :class="{neg: m.tipo === 'Gasto'}">{{ (m.tipo === 'Ingreso' ? '+' : '-') + plata(m.monto) }}</span>
+              <span class="acciones"><button class="peq" @click="editar(m)" :aria-label="'Editar ' + m.concepto">Editar</button></span>
+            </li>
+          </ul>
+          <p v-if="!listaVisible.length" class="vacio">Sin movimientos este día.</p>
+          <div class="acciones" style="margin-top:10px">
+            <button class="pri" @click="nuevoEnDia(diaSel)">Agregar en este día</button>
+            <button @click="diaSel = null">Cerrar</button>
+          </div>
+        </template>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= MOVIMIENTOS ================= -->
+  <div v-show="vista === 'movimientos'" data-vista="movimientos">
+    <div class="segunda">
+      <section class="panel" aria-labelledby="t-man">
+        <h2 id="t-man">{{ form.id ? 'Editar movimiento' : 'Registrar a mano' }}</h2>
+        <p class="aviso" style="margin:-6px 0 10px">Los campos con <span class="req">*</span> son obligatorios.</p>
+        <form class="form" novalidate @submit.prevent="guardarManual">
+          <div class="tipo ancho" role="group" aria-label="Tipo de movimiento">
+            <button type="button" :aria-pressed="form.tipo === 'Ingreso'" @click="form.tipo = 'Ingreso'">Ingreso</button>
+            <button type="button" :aria-pressed="form.tipo === 'Gasto'" @click="form.tipo = 'Gasto'">Gasto</button>
+          </div>
+          <div class="campo ancho">
+            <label for="f-concepto">Concepto <span class="req" aria-hidden="true">*</span></label>
+            <input id="f-concepto" v-model="form.concepto" required placeholder="Ej.: Presentación en Puerto Gaitán" @blur="tocado.concepto = true"
+              :aria-invalid="tocado.concepto && !!erroresForm.concepto" :aria-describedby="tocado.concepto && erroresForm.concepto ? 'f-concepto-error' : null">
+            <small id="f-concepto-error" class="ayuda neg" v-if="tocado.concepto && erroresForm.concepto">{{ erroresForm.concepto }}</small>
+          </div>
+          <div class="campo">
+            <label for="f-monto">Monto en pesos <span class="req" aria-hidden="true">*</span></label>
+            <input id="f-monto" v-model="form.monto" inputmode="decimal" required placeholder="2.000.000" @blur="tocado.monto = true"
+              :aria-invalid="tocado.monto && !!erroresForm.monto" aria-describedby="f-monto-ayuda">
+            <small id="f-monto-ayuda" class="ayuda" :class="{neg: tocado.monto && erroresForm.monto}">{{ tocado.monto && erroresForm.monto ? erroresForm.monto : (montoLeido ? 'Queda como ' + montoLeido : 'Puede ser 2.000.000, 2 millones o 800 mil') }}</small>
+          </div>
+          <div class="campo">
+            <label for="f-fecha">Fecha <span class="req" aria-hidden="true">*</span></label>
+            <input id="f-fecha" type="date" v-model="form.fecha" required :aria-invalid="!!erroresForm.fecha" aria-describedby="f-fecha-ayuda">
+            <small id="f-fecha-ayuda" class="ayuda" :class="{neg: erroresForm.fecha}">{{ erroresForm.fecha || cuandoFalta(form.fecha) }}</small>
+          </div>
+          <label>Categoría
+            <select id="f-cat" v-model="form.categoria"><option v-for="c in categorias[form.tipo]" :key="c">{{ c }}</option></select>
+          </label>
+          <label>Estado
+            <select id="f-estado" v-model="form.estado">
+              <option value="Pendiente">{{ form.tipo === 'Ingreso' ? 'Por recibir' : 'Por pagar' }}</option>
+              <option value="Hecho">{{ form.tipo === 'Ingreso' ? 'Ya recibido' : 'Ya pagado' }}</option>
+            </select>
+          </label>
+          <label>Cuenta
+            <select id="f-cuenta" v-model="form.cuenta"><option v-for="c in cuentas" :key="c.id" :value="c.id">{{ c.nombre }}</option></select>
+          </label>
+          <label v-if="form.tipo === 'Ingreso'">Cliente
+            <input id="f-cliente" v-model.trim="form.cliente" list="lista-clientes" placeholder="Quién paga">
+          </label>
+          <label class="ancho">Nota<input id="f-nota" v-model="form.nota" placeholder="Opcional"></label>
+          <label class="check ancho" v-if="form.estado === 'Pendiente'"><input type="checkbox" id="f-recordar" v-model="form.recordar"> Recordarme el día antes</label>
+          <label class="check ancho" v-if="!form.recurrenteId"><input type="checkbox" id="f-repetir" v-model="form.repetir"> Repetir cada mes este mismo día</label>
+          <p class="aviso ancho" v-else>Este movimiento se repite cada mes. La repetición se maneja en Ajustes.</p>
+          <div class="acciones ancho">
+            <button class="pri" type="submit">{{ form.id ? 'Guardar cambios' : 'Agregar' }}</button>
+            <button type="button" v-if="form.id" @click="limpiarForm">Cancelar</button>
+            <button type="button" v-if="form.id" class="pel" @click="borrarDesdeForm">{{ confirmar ? 'Toca otra vez para borrar' : 'Borrar' }}</button>
+          </div>
+          <p class="aviso ancho neg" v-if="errorForm">{{ errorForm }}</p>
+          <p class="aviso ancho ok" v-if="avisoForm">{{ avisoForm }}</p>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="t-mov">
+        <div class="mesnav">
+          <button @click="moverMes(-1)" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <h2 id="t-mov">{{ nombreMes }}</h2>
+          <button @click="moverMes(1)" aria-label="Mes siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <ul class="lista">
+          <li v-for="m in delMes" :key="m.id">
+            <input type="checkbox" :checked="m.estado === 'Hecho'" @change="alternar(m)"
+              :aria-label="(m.tipo === 'Ingreso' ? 'Marcar recibido: ' : 'Marcar pagado: ') + m.concepto">
+            <div class="que"><b>{{ m.concepto }}<span class="marca" v-if="m.recurrenteId">Cada mes</span></b>
+              <small>{{ fechaCorta(m.fecha) }} - {{ m.categoria }} - {{ nombreCuenta(m.cuenta) }} <span class="chip estado" :class="claseChip(m)">{{ textoEstado(m) }}</span></small></div>
+            <span class="valor" :class="{neg: m.tipo === 'Gasto'}">{{ (m.tipo === 'Ingreso' ? '+' : '-') + plata(m.monto) }}</span>
+            <span class="acciones"><button class="peq" @click="editar(m)" :aria-label="'Editar ' + m.concepto">Editar</button></span>
+          </li>
+        </ul>
+        <p v-if="!delMes.length" class="vacio">No hay movimientos en este mes. <button class="peq" @click="nuevoEnDia(prefijoMes === hoyISO.slice(0, 7) ? hoyISO : prefijoMes + '-01')">Registrar uno</button></p>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= COBROS ================= -->
+  <div v-show="vista === 'cobros'" data-vista="cobros">
+    <section class="panel" aria-labelledby="t-cob">
+      <h2 id="t-cob">Quién le debe</h2>
+      <p class="aviso" style="margin:-4px 0 12px">Primero los clientes con cobros atrasados.</p>
+      <div class="mitades">
+        <article class="cliente" v-for="c in cartera" :key="c.cliente">
+          <header><b>{{ c.cliente }}</b><span>{{ plata(c.total) }}<span v-if="c.atrasado" class="neg"> ({{ plata(c.atrasado) }} atrasado)</span></span></header>
+          <ul class="lista">
+            <li v-for="m in c.movs" :key="m.id">
+              <input type="checkbox" :checked="false" @change="alternar(m)" :aria-label="'Marcar recibido: ' + m.concepto">
+              <div class="que"><b>{{ m.concepto }}</b><small>{{ cuandoFalta(m.fecha) }} <span class="chip estado" :class="claseChip(m)">{{ textoEstado(m) }}</span></small></div>
+              <span class="valor">{{ plata(m.monto) }}</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+      <p v-if="!cartera.length" class="vacio">Nadie le debe nada en este momento. <a class="enlace" href="#movimientos" style="margin:0 0 0 8px">Registrar un cobro</a></p>
+    </section>
+  </div>
+
+  <!-- ================= INFORMES ================= -->
+  <div v-show="vista === 'informes'" class="imprimir" data-vista="informes">
+    <div class="mesnav panel" style="margin-bottom:18px">
+      <button @click="moverMes(-1)" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>{{ nombreMes }}</h2>
+      <button @click="moverMes(1)" aria-label="Mes siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="mitades">
+      <section class="panel" aria-labelledby="t-ten">
+        <h2 id="t-ten">Últimos 6 meses</h2>
+        <div class="claves" aria-hidden="true"><span><i style="background:var(--teal)"></i>Recibido</span><span><i style="background:var(--sol)"></i>Gastado</span></div>
+        <div class="tend">
+          <div v-for="t in tendencia" :key="t.k" :aria-label="t.nombre + ': recibido ' + plata(t.ing) + ', gastado ' + plata(t.gas)" role="img" :title="t.nombre + ': recibido ' + plata(t.ing) + ', gastado ' + plata(t.gas)">
+            <div class="col"><span :style="{height: t.pIng + '%', background: 'var(--teal)'}"></span><span :style="{height: t.pGas + '%', background: 'var(--sol)'}"></span></div>
+            <small>{{ t.nombre }}</small>
+          </div>
+        </div>
+        <details class="tabla-datos">
+          <summary>Ver las cifras en tabla</summary>
+          <table>
+            <thead><tr><th scope="col">Mes</th><th scope="col">Recibido</th><th scope="col">Gastado</th><th scope="col">Diferencia</th></tr></thead>
+            <tbody><tr v-for="t in tendencia" :key="t.k"><td>{{ t.nombre }}</td><td>{{ plata(t.ing) }}</td><td>{{ plata(t.gas) }}</td><td :class="{neg: t.ing - t.gas < 0}">{{ plata(t.ing - t.gas) }}</td></tr></tbody>
+          </table>
+        </details>
+        <h3>Cierre proyectado</h3>
+        <div class="mini">
+          <div><small>Tiene ahora</small><b>{{ plata(tablero.saldo) }}</b></div>
+          <div><small>Quedaría si todo se cumple</small><b :class="{neg: tablero.proyectado < 0}">{{ plata(tablero.proyectado) }}</b></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="t-fue">
+        <h2 id="t-fue">Ingresos por fuente</h2>
+        <div class="barras">
+          <div v-for="c in ingresosPorFuente" :key="c.cat"><span>{{ c.cat }}</span><span class="barra"><span :style="{width: c.pct + '%', background: 'var(--teal)'}"></span></span><span>{{ corta(c.total) }}</span></div>
+        </div>
+        <p v-if="!ingresosPorFuente.length" class="vacio">Sin ingresos recibidos este mes.</p>
+        <h3>En lo que va del año</h3>
+        <div class="barras">
+          <div v-for="c in ingresosAnio" :key="c.cat"><span>{{ c.cat }}</span><span class="barra"><span :style="{width: c.pct + '%', background: 'var(--azul)'}"></span></span><span>{{ corta(c.total) }}</span></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="t-gas">
+        <h2 id="t-gas">Gastos por categoría</h2>
+        <div class="barras">
+          <div v-for="c in gastosPorCat" :key="c.cat"><span>{{ c.cat }}</span><span class="barra"><span :style="{width: c.pct + '%', background: 'var(--sol)'}"></span></span><span>{{ corta(c.total) }}</span></div>
+        </div>
+        <p v-if="!gastosPorCat.length" class="vacio">Sin gastos este mes.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="t-exp">
+        <h2 id="t-exp">Llevar a Excel</h2>
+        <p class="aviso" style="margin:0 0 10px">Copia los movimientos de {{ nombreMes.toLowerCase() }} y pégalos en Excel o Google Sheets.</p>
+        <button @click="copiarExcel">Copiar movimientos del mes</button>
+        <p class="aviso" v-if="copiado">{{ copiado }}</p>
+      </section>
+    </div>
+
+    <!-- Archivo: los informes de todos los meses, listos para ver o guardar en PDF -->
+    <section class="panel archivo" aria-labelledby="t-arch" style="margin-top:18px">
+      <h2 id="t-arch">Informes por mes</h2>
+      <p class="aviso" style="margin:0 0 12px">Cada mes queda guardado aquí. Toca "PDF" para descargarlo o "Ver" para revisarlo abajo.</p>
+      <div v-for="a in archivoInformes" :key="a.anio" class="arch-anio">
+        <h3>{{ a.anio }}</h3>
+        <table class="arch-tabla">
+          <caption class="oculto">Informes mensuales de {{ a.anio }}</caption>
+          <thead><tr><th scope="col">Mes</th><th scope="col" class="num">Recibido</th><th scope="col" class="num">Gastado</th><th scope="col"><span class="oculto">Acciones</span></th></tr></thead>
+          <tbody>
+            <tr v-for="x in a.meses" :key="x.k" :class="{actual: x.k === prefijoMes && periodoInforme === 'mes'}">
+              <th scope="row">{{ x.nombre }}<small v-if="x.k === hoyISO.slice(0, 7)"> (en curso)</small><small v-else-if="!x.cantidad"> (sin movimientos)</small></th>
+              <td class="num">{{ plata(x.recibido) }}</td>
+              <td class="num">{{ plata(x.gastado) }}</td>
+              <td class="arch-acc">
+                <button type="button" @click="verInforme(x.k, 'mes')" :aria-label="'Ver informe de ' + x.nombre + ' ' + a.anio">Ver</button>
+                <button type="button" class="pri" @click="pdfDe(x.k, 'mes')" :aria-label="'Descargar PDF de ' + x.nombre + ' ' + a.anio">PDF</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="arch-trim">
+          <span>Trimestres:</span>
+          <button v-for="t in a.trimestres" :key="t" type="button" @click="pdfDe(a.anio + '-' + String((t - 1) * 3 + 1).padStart(2, '0'), 'trimestre')" :aria-label="'Descargar PDF del trimestre ' + t + ' de ' + a.anio">T{{ t }} PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Informe en PDF: vista tipo hoja, se imprime o guarda como PDF -->
+    <section class="panel" aria-labelledby="t-pdf" style="margin-top:18px">
+      <div class="pdf-barra">
+        <h2 id="t-pdf" style="margin:0">Informe en PDF</h2>
+        <div class="tipo" role="group" aria-label="Periodo del informe" style="min-width:240px">
+          <button type="button" :aria-pressed="periodoInforme === 'mes'" @click="periodoInforme = 'mes'">Mensual</button>
+          <button type="button" :aria-pressed="periodoInforme === 'trimestre'" @click="periodoInforme = 'trimestre'">Trimestral</button>
+        </div>
+        <button class="pri" @click="descargarPdf">Descargar PDF</button>
+      </div>
+      <p class="aviso" v-if="avisoPdf">{{ avisoPdf }}</p>
+
+      <article class="hoja" id="reporte">
+        <header class="hoja-cab">
+          <div><h3>Informe financiero {{ reporte.tipo }}</h3><p>Misael Fierro - {{ reporte.titulo }}</p></div>
+          <p>Generado el {{ hoyLargo }}</p>
+        </header>
+        <div class="hoja-cifras">
+          <div><small>Recibido</small><b>{{ plataPdf(reporte.recibido) }}</b></div>
+          <div><small>Gastado</small><b>{{ plataPdf(reporte.gastado) }}</b></div>
+          <div><small>Balance del periodo</small><b :class="{rojo: reporte.balance < 0}">{{ plataPdf(reporte.balance) }}</b></div>
+          <div><small>Quedó por cobrar</small><b>{{ plataPdf(reporte.porCobrar) }}</b></div>
+          <div><small>Quedó por pagar</small><b>{{ plataPdf(reporte.porPagar) }}</b></div>
+        </div>
+
+        <template v-if="reporte.meses.length > 1">
+          <h4>Mes a mes</h4>
+          <table>
+            <thead><tr><th>Mes</th><th class="num">Recibido</th><th class="num">Gastado</th><th class="num">Balance</th></tr></thead>
+            <tbody><tr v-for="x in reporte.meses" :key="x.k"><td>{{ x.nombre }}</td><td class="num">{{ plataPdf(x.ing) }}</td><td class="num">{{ plataPdf(x.gas) }}</td><td class="num" :class="{rojo: x.ing - x.gas < 0}">{{ plataPdf(x.ing - x.gas) }}</td></tr></tbody>
+          </table>
+        </template>
+
+        <div class="hoja-dos">
+          <div>
+            <h4>Ingresos por fuente</h4>
+            <table><tbody>
+              <tr v-for="c in reporte.ingresos" :key="c.cat"><td>{{ c.cat }}</td><td class="num">{{ plataPdf(c.total) }}</td><td class="num pct">{{ c.part }}%</td></tr>
+              <tr v-if="!reporte.ingresos.length"><td>Sin ingresos recibidos.</td></tr>
+            </tbody></table>
+          </div>
+          <div>
+            <h4>Gastos por categoría</h4>
+            <table><tbody>
+              <tr v-for="c in reporte.gastos" :key="c.cat"><td>{{ c.cat }}</td><td class="num">{{ plataPdf(c.total) }}</td><td class="num pct">{{ c.part }}%</td></tr>
+              <tr v-if="!reporte.gastos.length"><td>Sin gastos.</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+
+        <template v-if="reporte.cobros.length">
+          <h4>Cobros pendientes al cierre</h4>
+          <table><tbody><tr v-for="c in reporte.cobros" :key="c.cliente"><td>{{ c.cliente }}</td><td class="num">{{ plataPdf(c.total) }}</td></tr></tbody></table>
+        </template>
+
+        <h4>Detalle de movimientos</h4>
+        <table class="detalle">
+          <thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Estado</th><th class="num">Monto</th></tr></thead>
+          <tbody><tr v-for="m in reporte.movs" :key="m.id"><td>{{ fechaCorta(m.fecha) }}</td><td>{{ m.concepto }}</td><td>{{ m.categoria }}</td><td>{{ textoEstado(m) }}</td><td class="num" :class="{rojo: m.tipo === 'Gasto'}">{{ (m.tipo === 'Gasto' ? '-' : '') + plataPdf(m.monto) }}</td></tr></tbody>
+        </table>
+      </article>
+    </section>
+  </div>
+
+
+  <!-- ================= AJUSTES ================= -->
+  <div v-show="vista === 'ajustes'" data-vista="ajustes">
+    <div class="mitades">
+      <section class="panel" aria-labelledby="t-cue">
+        <h2 id="t-cue">Cuentas</h2>
+        <ul class="lista">
+          <li v-for="c in saldos" :key="c.id">
+            <span></span>
+            <div class="que"><b>{{ c.nombre }}</b>
+              <label style="margin-top:4px">Saldo al {{ c.desde ? fechaCorta(c.desde) : 'empezar' }}<input :id="'si-' + c.id" :value="saldoInicialDe(c.id)" @change="fijarSaldoInicial(c.id, $event.target.value)" inputmode="numeric"></label></div>
+            <span class="valor">{{ plata(c.saldo) }}</span>
+            <span class="acciones"><button class="peq" @click="quitarCuenta(c)" :aria-label="'Quitar cuenta ' + c.nombre">Quitar</button></span>
+          </li>
+        </ul>
+        <form class="form" style="margin-top:12px" @submit.prevent="agregarCuenta">
+          <label>Nueva cuenta<input id="n-cuenta" v-model="nuevaCuenta.nombre" placeholder="Ej.: Daviplata"></label>
+          <label>Saldo de hoy<input id="n-saldo" v-model="nuevaCuenta.saldoInicial" inputmode="numeric" placeholder="0"></label>
+          <div class="ancho"><button class="pri" type="submit">Agregar cuenta</button></div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="t-cli">
+        <h2 id="t-cli">Clientes</h2>
+        <ul class="lista">
+          <li v-for="c in clientes" :key="c.id">
+            <span></span>
+            <div class="que"><b>{{ c.nombre }}</b></div>
+            <span></span>
+            <span class="acciones"><button class="peq" @click="quitarCliente(c)" :aria-label="'Quitar cliente ' + c.nombre">Quitar</button></span>
+          </li>
+        </ul>
+        <form class="form" style="margin-top:12px" @submit.prevent="agregarCliente">
+          <label class="ancho">Nuevo cliente<input id="n-cliente" v-model="nuevoCliente.nombre" placeholder="Nombre"></label>
+          <div class="ancho"><button class="pri" type="submit">Agregar cliente</button></div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="t-rec">
+        <h2 id="t-rec">Se repiten cada mes</h2>
+        <ul class="lista">
+          <li v-for="r in recurrentes" :key="r.id">
+            <input type="checkbox" v-model="r.activo" :aria-label="'Activo: ' + r.concepto">
+            <div class="que"><b>{{ r.concepto }}</b><small>Día {{ r.dia }} - {{ r.tipo }} - {{ r.categoria }} - {{ nombreCuenta(r.cuenta) }}</small></div>
+            <span class="valor" :class="{neg: r.tipo === 'Gasto'}">{{ plata(r.monto) }}</span>
+            <span class="acciones"><button class="peq" @click="quitarRecurrente(r)" :aria-label="'Quitar repetición de ' + r.concepto">Quitar</button></span>
+          </li>
+        </ul>
+        <p v-if="!recurrentes.length" class="vacio">Nada se repite todavía.</p>
+        <p class="aviso">Para agregar uno, registra el movimiento y marca "Repetir cada mes".</p>
+      </section>
+
+      <section class="panel" aria-labelledby="t-ses">
+        <h2 id="t-ses">Sesión</h2>
+        <p style="margin:0 0 10px">Entraste como <b>{{ sesion && sesion.user ? sesion.user.email : '' }}</b>.</p>
+        <p class="aviso" style="margin:0 0 10px">Todo se guarda en la nube. Puedes entrar desde el computador o el celular con el mismo correo.</p>
+        <button class="pel" @click="salir">Cerrar sesión</button>
+        <h3>Usarla como app en el celular</h3>
+        <p class="aviso" style="margin:0">En iPhone: abre esta página en Safari, toca Compartir y luego "Agregar a pantalla de inicio". En Android: menú de Chrome y "Instalar app" o "Agregar a pantalla principal".</p>
+      </section>
+    </div>
+  </div>
+
+  <datalist id="lista-clientes"><option v-for="c in clientes" :key="c.id" :value="c.nombre"></option></datalist>
+
+  <div role="status" aria-live="polite">
+    <div class="toast" v-if="toast" @mouseenter="pausarAviso" @mouseleave="reanudarAviso" @focusin="pausarAviso" @focusout="reanudarAviso">
+      <span>{{ toast.texto }}</span>
+      <span class="acc">
+        <button v-if="toast.deshacer" @click="deshacer">Deshacer</button>
+        <button class="cerrar" @click="cerrarAviso" aria-label="Cerrar aviso">Cerrar</button>
+      </span>
+    </div>
+  </div>
+  </template>
+
+</main>
+```
