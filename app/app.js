@@ -748,4 +748,8 @@
   });
 
   app.mount('#app');
+  // Ya arranco: se quita el aviso de carga inicial.
+  window.__montada = true;
+  const arranque = document.getElementById('arranque');
+  if (arranque) arranque.remove();
 }

@@ -286,3 +286,13 @@ body{background:
 @media (max-width:560px){
   .arch-tabla thead th:nth-child(3),.arch-tabla td:nth-child(3){display:none}
 }
+
+/* ===== Arranque: oculta la plantilla hasta que Vue la procesa ===== */
+[v-cloak]{display:none !important}
+#arranque{flex-direction:column;text-align:center;padding:0 20px}
+#arranque .detalle{font-size:13px;color:var(--mute)}
+#arranque button{min-height:44px;padding:0 18px}
+
+/* Boton Salir del encabezado */
+.btn-salir{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px}
+.btn-salir svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
