@@ -1,0 +1,10 @@
+<!-- Librerias con version fija y verificacion de integridad -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.48/dist/vue.global.prod.js" integrity="sha384-MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script src="app/asistente.js"></script>
+<script src="app/datos.js"></script>
+<script src="app/app.js"></script>
+<script>
+  // Permite instalarla como app y abrirla rapido. Los datos siempre vienen de la nube.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
